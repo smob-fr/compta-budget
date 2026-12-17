@@ -5,6 +5,12 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 
 export const configure = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 
+// Arrivée par le lien « mot de passe oublié » de l'e-mail : lu avant que le client Supabase
+// n'efface l'adresse. erreurLien : lien expiré ou déjà utilisé.
+const retour = new URLSearchParams(location.hash.slice(1));
+export const recuperation = retour.get("type") === "recovery";
+export const erreurLien = retour.get("error_description");
+
 export const supa = configure
   ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } })
   : null;
@@ -24,9 +30,20 @@ export async function connexion(email, motDePasse) {
    Facultative par utilisateur. Une fois activée, la connexion demande en plus le code à
    6 chiffres de l'appli d'authentification (niveau « aal2 »). */
 
-/** { currentLevel, nextLevel } : nextLevel « aal2 » et currentLevel « aal1 » = code attendu. */
+/**
+ * { currentLevel, nextLevel } : nextLevel « aal2 » et currentLevel « aal1 » = code attendu.
+ * La session enregistrée sur l'appareil peut dater d'avant l'activation du code : on la
+ * rafraîchit d'abord pour connaître les facteurs actuels de l'utilisateur.
+ */
 export async function niveauAuth() {
+  try { await supa.auth.refreshSession(); } catch { /* hors ligne : on garde la session enregistrée */ }
   return ok(await supa.auth.mfa.getAuthenticatorAssuranceLevel());
+}
+
+/** Vrai si la base attend le code de double authentification pour cette session. */
+export async function codeAttendu() {
+  const n = await niveauAuth();
+  return n.nextLevel === "aal2" && n.currentLevel !== "aal2";
 }
 
 /** Facteurs TOTP : { verifies, enCours } (enCours = enrôlements jamais confirmés). */
@@ -52,8 +69,19 @@ export async function desactiverTOTP(factorId) {
   ok(await supa.auth.mfa.unenroll({ factorId }));
 }
 
+/** Envoie l'e-mail de réinitialisation ; le lien ramène à l'adresse actuelle de l'appli. */
+export async function motDePasseOublie(email) {
+  ok(await supa.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }));
+}
+
+export async function changerMotDePasse(motDePasse) {
+  ok(await supa.auth.updateUser({ password: motDePasse }));
+}
+
+/** Déconnecte cet appareil, même si le serveur ne répond pas, puis recharge l'appli. */
 export async function deconnexion() {
-  await supa.auth.signOut();
+  try { await supa.auth.signOut({ scope: "local" }); } catch { /* la session locale est effacée quand même */ }
+  location.replace(location.pathname);
 }
 
 /** Lève l'erreur Supabase éventuelle, sinon renvoie les données. */

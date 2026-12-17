@@ -2,11 +2,12 @@
 
 import { el } from "./util.js";
 import { initRouter, route, setNotFound, render, navigate, currentQuery } from "./router.js";
-import { supa, configure, session, niveauAuth } from "./supa.js";
+import { supa, configure, session, codeAttendu, recuperation, erreurLien } from "./supa.js";
 
 import { configurationScreen } from "./screens/configuration.js";
 import { connexionScreen } from "./screens/connexion.js";
 import { codeScreen } from "./screens/code.js";
+import { nouveauMotDePasseScreen, motDePasseScreen } from "./screens/motdepasse.js";
 import { accueilScreen } from "./screens/accueil.js";
 import { demarrageScreen } from "./screens/demarrage.js";
 import { comptesScreen, compteFormScreen } from "./screens/comptes.js";
@@ -19,7 +20,7 @@ import { emetteursScreen } from "./screens/emetteurs.js";
 import { ouvrirSaisie } from "./saisie.js";
 import { placeholderScreen } from "./screens/placeholder.js";
 
-window.COMPTA_BUILD = "v0.7.0 · 2026-12-17";
+window.COMPTA_BUILD = "v0.7.2 · 2026-12-17";
 
 const app = document.getElementById("app");
 
@@ -60,13 +61,14 @@ function coquille() {
   route("/import", importScreen);
   route("/urssaf", urssafScreen);
   route("/emetteurs", emetteursScreen);
+  route("/motdepasse", motDePasseScreen);
   route("/analyse", () => placeholderScreen("Analyse", "Les graphiques par catégorie arrivent à l'étape 8."));
   setNotFound(() => placeholderScreen("Page introuvable", "Cette page n'existe pas."));
 
   initRouter(main, {
     onNavigate: (path) => {
       const root = "/" + (path.split("/")[1] || "accueil");
-      const actif = { "/comptes": "/parametres", "/recurrences": "/parametres", "/emetteurs": "/parametres", "/demarrage": "/accueil" }[root] || root;
+      const actif = { "/comptes": "/parametres", "/recurrences": "/parametres", "/emetteurs": "/parametres", "/motdepasse": "/parametres", "/demarrage": "/accueil" }[root] || root;
       [...nav.children].forEach((b) => b.classList.toggle("on", b.dataset.path === actif));
     },
   });
@@ -76,10 +78,20 @@ function coquille() {
 
 async function demarrer() {
   if (!configure) return app.replaceChildren(el("main.app-main", configurationScreen()));
+  // Lien de l'e-mail « mot de passe oublié » : on s'en souvient jusqu'au nouveau mot de passe
+  // (le code de double authentification peut être demandé avant, et recharge la page).
+  const NOUVEAU = "compta-budget:nouveau-mot-de-passe";
+  if (recuperation) sessionStorage.setItem(NOUVEAU, "1");
+  if (recuperation || erreurLien) history.replaceState(null, "", location.pathname);
   const s = await session();
-  if (!s) return app.replaceChildren(connexionScreen());
-  const n = await niveauAuth();
-  if (n.nextLevel === "aal2" && n.currentLevel !== "aal2") return app.replaceChildren(codeScreen());
+  if (!s) {
+    sessionStorage.removeItem(NOUVEAU);
+    return app.replaceChildren(connexionScreen(erreurLien ? "Ce lien n'est plus valable (expiré ou déjà utilisé) : redemande un e-mail avec « Mot de passe oublié ? »." : null));
+  }
+  if (await codeAttendu()) return app.replaceChildren(codeScreen());
+  if (sessionStorage.getItem(NOUVEAU)) {
+    return app.replaceChildren(nouveauMotDePasseScreen(() => { sessionStorage.removeItem(NOUVEAU); location.replace(location.pathname + "#/accueil"); location.reload(); }));
+  }
   coquille();
 }
 

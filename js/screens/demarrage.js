@@ -4,6 +4,7 @@ import { el, parseCents, today, errMsg, toast } from "../util.js";
 import { screen, btn, box, field, input, checkbox, erreur } from "../ui.js";
 import { saveCompte, TYPES } from "../db.js";
 import { navigate } from "../router.js";
+import { deconnexion } from "../supa.js";
 
 export function demarrageScreen() {
   const comptes = [
@@ -50,6 +51,6 @@ export function demarrageScreen() {
 
   return screen("Créer mes comptes", {
     sub: "Tu pourras tout modifier ensuite dans Paramètres › Comptes.",
-    children: [el("div.stack", blocs), msg, el("div.actions-bar", valider)],
+    children: [el("div.stack", blocs), msg, el("div.actions-bar", [valider, btn("Se déconnecter", { variant: "ghost", onClick: () => deconnexion() })])],
   });
 }

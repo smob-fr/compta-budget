@@ -4,6 +4,7 @@ import { el, fmtCents, moisLabel, today, fmtDate, errMsg, toast } from "../util.
 import { screen, btn, box, erreur } from "../ui.js";
 import { listComptes, soldes, recalerAchats, TYPES } from "../db.js";
 import { navigate } from "../router.js";
+import { codeAttendu, deconnexion } from "../supa.js";
 import { sauvegardeAFaire, derniereSauvegarde } from "../sauvegarde.js";
 import { resumeRetenu } from "./mois.js";
 import { genererPrevus } from "../recurrences.js";
@@ -17,11 +18,23 @@ export async function accueilScreen() {
     return screen("Accueil", { children: [erreur("Impossible de charger les comptes : " + errMsg(e))] });
   }
   if (!comptes.length) {
+    // Aucun compte visible : peut-être la base qui attend le code de double authentification
+    let attendu = false;
+    try { attendu = await codeAttendu(); } catch { attendu = true; }
+    if (attendu) {
+      return screen("Code de sécurité attendu", {
+        children: [box([
+          el("p", "Tes données sont protégées par la double authentification : saisis ton code pour les voir."),
+          el("div.actions-bar", [btn("Saisir mon code", { onClick: () => location.reload() }), btn("Se déconnecter", { variant: "ghost", onClick: () => deconnexion() })]),
+        ], "stack")],
+      });
+    }
     return screen("Bienvenue", {
       sub: "Commence par créer tes comptes avec leur solde de départ.",
       children: [box([
         el("p", "Pour chaque compte, il te faudra le solde affiché par la banque à une date donnée : c'est le point de départ de tous les calculs."),
-        btn("Créer mes comptes", { onClick: () => navigate("/demarrage") }),
+        el("div.actions-bar", [btn("Créer mes comptes", { onClick: () => navigate("/demarrage") }), btn("Se déconnecter", { variant: "ghost", onClick: () => deconnexion() })]),
+        el("p.note", "Tu as déjà des comptes ? Ils n'apparaissent pas : déconnecte-toi et reconnecte-toi, avec le code de sécurité si on te le demande."),
       ])],
     });
   }

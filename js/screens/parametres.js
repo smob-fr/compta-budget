@@ -78,7 +78,7 @@ export async function parametresScreen() {
       blocSauvegarde(),
       box([
         el("div.row2", [el("span.lbl", "Connecté"), el("b", s?.user?.email || "")]),
-        el("div.actions-bar", btn("Se déconnecter", { variant: "ghost", onClick: () => deconnexion() })),
+        el("div.actions-bar", [btn("Changer le mot de passe", { variant: "ghost", onClick: () => navigate("/motdepasse") }), btn("Se déconnecter", { variant: "ghost", onClick: () => deconnexion() })]),
       ], "stack"),
       el("p.note", `Version ${window.COMPTA_BUILD}`),
     ]),
