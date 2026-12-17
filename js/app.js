@@ -20,8 +20,9 @@ import { emetteursScreen } from "./screens/emetteurs.js";
 import { ouvrirSaisie } from "./saisie.js";
 import { chargerDroits, ecritQuelquePart } from "./db.js";
 import { placeholderScreen } from "./screens/placeholder.js";
+import { analyseScreen } from "./screens/analyse.js";
 
-window.COMPTA_BUILD = "v0.8.0 · 2026-12-17";
+window.COMPTA_BUILD = "v0.9.0 · 2026-12-17";
 
 const app = document.getElementById("app");
 
@@ -63,7 +64,7 @@ function coquille() {
   route("/urssaf", urssafScreen);
   route("/emetteurs", emetteursScreen);
   route("/motdepasse", motDePasseScreen);
-  route("/analyse", () => placeholderScreen("Analyse", "Les graphiques par catégorie arrivent à l'étape 8."));
+  route("/analyse", analyseScreen);
   setNotFound(() => placeholderScreen("Page introuvable", "Cette page n'existe pas."));
 
   initRouter(main, {

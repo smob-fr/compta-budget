@@ -49,6 +49,14 @@ rapprochement bancaire et provision URSSAF.
   n'affiche ni saisie, ni import, ni modification, et n'écrit rien automatiquement ;
 - mot de passe oublié (lien par e-mail, ramène à l'adresse d'où il a été demandé) et changement
   du mot de passe dans Paramètres ;
+- tableau de bord : jauge « déjà passé / à venir » des dépenses du mois (Commun, Perso),
+  « Où part l'argent » (6 plus grosses catégories du mois précédent), et dans « À faire » :
+  écart au dernier rapprochement, montants variables à confirmer, URSSAF attendue, sauvegarde ;
+- analyse (onglet Analyse) : par périmètre (Commun + Perso, ou un compte) et par mois, dépenses
+  nettes par catégorie (remboursements déduits ; hors virements internes, épargne, retenu,
+  URSSAF et recettes), part en %, détail au survol ou au clic, évolution sur 12 mois avec la
+  moyenne des mois précédents ; pour le compte Pro, marge de l'activité de l'année par
+  trimestre (CA encaissé − URSSAF payée ou provisionnée − frais pro = marge nette) ;
 - listes et soldes lus par pages de 1 000 lignes : pas de limite au nombre d'opérations.
 
 ## Mise en place de Supabase (une seule fois)

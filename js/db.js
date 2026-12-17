@@ -135,6 +135,18 @@ export async function listParJour(compteId, debut, fin) {
     .sort((x, y) => jourDe(x).localeCompare(jourDe(y)) || String(x.created_at).localeCompare(String(y.created_at)));
 }
 
+/** Opérations de plusieurs comptes dont le jour de gestion est dans la période. */
+export async function opsPeriode(compteIds, debut, fin) {
+  return (await Promise.all(compteIds.map((id) => listParJour(id, debut, fin)))).flat();
+}
+
+/** Opérations étiquetées Pro, tous comptes visibles, dont le jour de gestion est dans la période. */
+export async function opsPro(debut, fin) {
+  const q = (k) => supa.from("operations").select("*").eq("pro", true).gte(k, debut).lte(k, fin);
+  const [a, b] = await Promise.all([tous(() => q("date")), tous(() => q("date_achat"))]);
+  return [...new Map([...a, ...b].map((o) => [o.id, o])).values()].filter((o) => !estIgnoree(o) && jourDe(o) >= debut && jourDe(o) <= fin);
+}
+
 /** Opérations par date bancaire. */
 export async function listOperations(compteId, debut, fin) {
   return (await tous(() => supa.from("operations").select("*")
@@ -426,13 +438,15 @@ export async function report(compte, debutMois) {
  * retenues et les achats de carte en attente de débit, affichés à part.
  */
 export function chiffresMois(compte, ops, reportCents) {
-  let prevision = reportCents, aVenir = 0, nbPrevus = 0;
+  let prevision = reportCents, aVenir = 0, nbPrevus = 0, passe = 0;
   for (const o of ops) {
     if (o.date <= compte.date_depart) continue;
     prevision += o.montant_cents;
-    if (o.statut === "prevu" && o.mode !== RETENU && !enAttente(o) && o.montant_cents < 0) { aVenir -= o.montant_cents; nbPrevus++; }
+    if (o.mode === RETENU || o.montant_cents >= 0) continue;
+    if (o.statut === "prevu" && !enAttente(o)) { aVenir -= o.montant_cents; nbPrevus++; }
+    else passe -= o.montant_cents; // déjà sorti du compte, ou achat de carte engagé
   }
-  return { report: reportCents, prevision, aVenir, nbPrevus };
+  return { report: reportCents, prevision, aVenir, nbPrevus, passe };
 }
 
 /** Solde actuel et prévisionnel de fin du mois en cours. */
@@ -440,5 +454,5 @@ export async function soldes(compte, jour = today()) {
   const debut = jour.slice(0, 8) + "01", fin = finDeMois(jour);
   const [r, ops, actuel, retenu, carte] = await Promise.all([report(compte, debut), listParJour(compte.id, debut, fin),
     soldeAu(compte, jour), retenues(compte, fin), carteEnAttente(compte, fin)]);
-  return { ...chiffresMois(compte, ops, r), actuel, retenu, carte, fin };
+  return { ...chiffresMois(compte, ops, r), actuel, retenu, carte, fin, ops };
 }

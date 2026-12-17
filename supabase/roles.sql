@@ -6,18 +6,25 @@
 -- Lecture : voir le compte et tout ce qui s'y rattache. Écriture : en plus, modifier.
 -- Catégories, règles et taux URSSAF : lisibles par tous les connectés, modifiables par
 -- quiconque peut écrire sur au moins un compte.
+-- Les fonctions d'accès exigent aussi le code de double authentification quand l'utilisateur
+-- l'a activé (prive.mfa_ok, créée avant ce script ; voir aussi mfa.sql).
+
+create or replace function est_membre(c uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select prive.mfa_ok() and exists (select 1 from compte_membres where compte_id = c and user_id = auth.uid());
+$$;
 
 alter table compte_membres add column if not exists role text not null default 'ecriture'
   check (role in ('lecture', 'ecriture'));
 
 create or replace function peut_ecrire(c uuid) returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists (select 1 from compte_membres where compte_id = c and user_id = auth.uid() and role = 'ecriture');
+  select prive.mfa_ok() and exists (select 1 from compte_membres where compte_id = c and user_id = auth.uid() and role = 'ecriture');
 $$;
 
 create or replace function ecrit_quelque_part() returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists (select 1 from compte_membres where user_id = auth.uid() and role = 'ecriture');
+  select prive.mfa_ok() and exists (select 1 from compte_membres where user_id = auth.uid() and role = 'ecriture');
 $$;
 
 create or replace function ajouter_membre(c uuid, email_membre text, role_membre text default 'ecriture') returns void
