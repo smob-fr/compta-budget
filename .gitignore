@@ -1,0 +1,9 @@
+# Relevés bancaires : ne jamais les versionner
+*.ofx
+*.qfx
+*.csv
+_tmp/
+
+# Cahier des charges et maquette : contiennent des chiffres et noms réels.
+# Ils restent sur le PC, jamais dans le dépôt (qui sera public pour GitHub Pages).
+docs/
