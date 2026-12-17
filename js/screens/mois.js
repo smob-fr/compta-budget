@@ -2,7 +2,7 @@
 
 import { el, fmtCents, fmtDate, moisLabel, today, finDeMois, decalerMois, errMsg, toast } from "../util.js";
 import { btn, erreur } from "../ui.js";
-import { listComptes, listParJour, jourDe, report, chiffresMois, soldeAu, retenues, solderRetenue, categoriesParId, enAttente, carteEnAttente, recalerAchats, TYPES, RETENU } from "../db.js";
+import { listComptes, listParJour, jourDe, report, chiffresMois, soldeAu, retenues, solderRetenue, categoriesParId, enAttente, carteEnAttente, recalerAchats, ecriture, TYPES, RETENU } from "../db.js";
 import { navigate, currentQuery, render } from "../router.js";
 import { ouvrirSaisie } from "../saisie.js";
 import { genererPrevus } from "../recurrences.js";
@@ -38,6 +38,7 @@ export async function moisScreen() {
     compte.type === "pro" ? etatUrssaf(compte, fin) : null]);
   const ch = chiffresMois(compte, ops, rep);
   const moisCourant = mois === today().slice(0, 7);
+  const modifiable = ecriture(compte.id);
   const t = TYPES[compte.type];
 
   /* --- En-tête : comptes, mois, import --- */
@@ -51,15 +52,17 @@ export async function moisScreen() {
       el("button", { title: "Mois suivant", onclick: () => aller({ m: decalerMois(mois, 1) }) }, "›"),
     ]),
     !moisCourant ? el("button.link", { onclick: () => aller({ m: today().slice(0, 7) }) }, "Aujourd'hui") : null,
-    el("button.link", { style: "margin-left:auto", onclick: () => navigate(`/recurrences?compte=${compte.id}`) }, "↻ Récurrences"),
-    el("span", btn("📥 Importer", { onClick: () => navigate(`/import?compte=${compte.id}`) })),
+    ...(modifiable ? [
+      el("button.link", { style: "margin-left:auto", onclick: () => navigate(`/recurrences?compte=${compte.id}`) }, "↻ Récurrences"),
+      el("span", btn("📥 Importer", { onClick: () => navigate(`/import?compte=${compte.id}`) }))]
+      : [el("span.badge.badge--lecture", { style: "margin-left:auto" }, "Lecture seule")]),
   ]);
 
   /* --- Argent retenu : total cumulé, détail par libellé au clic --- */
   const detailRetenu = el("div.retenu", { hidden: true }, [
     ...retenu.postes.map((p) => el("div.retenu__l", [
       el("span.op__t", p.libelle), el("b.num", fmtCents(p.total)),
-      el("button.link", { title: "Supprimer ces retenues : l'argent redevient disponible", onclick: () => solder(p) }, "Solder"),
+      modifiable ? el("button.link", { title: "Supprimer ces retenues : l'argent redevient disponible", onclick: () => solder(p) }, "Solder") : null,
     ])),
     el("span.lbl", `Cumulé jusqu'au ${fmtDate(fin)}, déjà déduit du solde prévisionnel.`),
   ]);
@@ -143,7 +146,7 @@ export async function moisScreen() {
 
   const vide = el("div.box.vide", [
     el("p", ops.length ? "Aucune opération pour ce filtre." : "Aucune opération ce mois-ci."),
-    !ops.length ? btn("+ Ajouter une opération", { onClick: () => ouvrirSaisie({ compteId: compte.id, onSaved: recharger }) }) : null,
+    !ops.length && modifiable ? btn("+ Ajouter une opération", { onClick: () => ouvrirSaisie({ compteId: compte.id, onSaved: recharger }) }) : null,
   ]);
 
   return el("div.screen", [

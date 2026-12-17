@@ -2,7 +2,7 @@
 
 import { el, fmtCents, fmtDate, errMsg, toast } from "../util.js";
 import { screen, btn, box, erreur } from "../ui.js";
-import { listComptes, virementsBruts, majOperation, jourDe } from "../db.js";
+import { listComptesModifiables as listComptes, virementsBruts, majOperation, jourDe } from "../db.js";
 import { navigate } from "../router.js";
 import { generique, libelleVirement } from "../ofx.js";
 

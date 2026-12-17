@@ -2,7 +2,7 @@
 
 import { el, fmtCents, fmtDate, errMsg, toast } from "../util.js";
 import { screen, btn, box, erreur } from "../ui.js";
-import { listComptes, listCategories, listRegles, TYPES } from "../db.js";
+import { listComptesModifiables as listComptes, listCategories, listRegles, TYPES } from "../db.js";
 import { currentQuery, navigate } from "../router.js";
 import { parseOFX, preparer } from "../ofx.js";
 import { parseCSV } from "../csv.js";
@@ -18,7 +18,7 @@ function decoder(octets) {
 
 export async function importScreen() {
   const [comptes, categories, regles] = await Promise.all([listComptes(), listCategories(), listRegles()]);
-  if (!comptes.length) { navigate("/accueil"); return el("div"); }
+  if (!comptes.length) return screen("Importer un relevé", { children: [erreur("Tu n'as aucun compte que tu peux modifier : l'import n'est pas possible en lecture seule.")] });
   const interne = categories.find((c) => c.nom === "Mouvement interne");
   const catById = Object.fromEntries(categories.map((c) => [c.id, c]));
 

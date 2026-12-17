@@ -18,9 +18,10 @@ import { recurrencesScreen, recurrenceFormScreen, propositionsScreen } from "./s
 import { urssafScreen } from "./screens/urssaf.js";
 import { emetteursScreen } from "./screens/emetteurs.js";
 import { ouvrirSaisie } from "./saisie.js";
+import { chargerDroits, ecritQuelquePart } from "./db.js";
 import { placeholderScreen } from "./screens/placeholder.js";
 
-window.COMPTA_BUILD = "v0.7.2 · 2026-12-17";
+window.COMPTA_BUILD = "v0.8.0 · 2026-12-17";
 
 const app = document.getElementById("app");
 
@@ -46,7 +47,7 @@ function coquille() {
     title: "Nouvelle opération",
     onclick: () => ouvrirSaisie({ compteId: currentQuery().get("compte"), onSaved: render }),
   }, "+");
-  app.replaceChildren(header, main, fab);
+  app.replaceChildren(header, main, ecritQuelquePart() ? fab : null);
 
   route("/", () => { navigate("/accueil"); return el("div"); });
   route("/accueil", accueilScreen);
@@ -92,6 +93,7 @@ async function demarrer() {
   if (sessionStorage.getItem(NOUVEAU)) {
     return app.replaceChildren(nouveauMotDePasseScreen(() => { sessionStorage.removeItem(NOUVEAU); location.replace(location.pathname + "#/accueil"); location.reload(); }));
   }
+  try { await chargerDroits(); } catch { /* droits inconnus : la base décidera */ }
   coquille();
 }
 

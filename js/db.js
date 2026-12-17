@@ -1,6 +1,6 @@
 // Compta-Budget — accès aux données (Supabase)
 
-import { supa, ok } from "./supa.js";
+import { supa, ok, session } from "./supa.js";
 import { today, finDeMois } from "./util.js";
 
 export const TYPES = {
@@ -31,10 +31,34 @@ export async function tous(requete, cle = "id") {
   }
 }
 
+/* ---------- Droits : « lecture » ou « ecriture » par compte ----------
+   La base les fait respecter ; l'appli s'en sert pour masquer ce qu'on ne peut pas faire et
+   pour ne rien écrire automatiquement (prévus, recalage) sur un compte en lecture seule. */
+
+let droits = null; // Map compte_id → rôle ; null tant que non chargé (tout est alors permis)
+
+export async function chargerDroits() {
+  const s = await session();
+  const lignes = ok(await supa.from("compte_membres").select("compte_id, role").eq("user_id", s?.user?.id));
+  droits = new Map(lignes.map((l) => [l.compte_id, l.role || "ecriture"]));
+  return droits;
+}
+
+/** Vrai si l'utilisateur peut modifier ce compte. */
+export const ecriture = (compteId) => !droits || droits.get(compteId) === "ecriture";
+
+/** Vrai si l'utilisateur peut modifier au moins un compte (catégories, règles, taux). */
+export const ecritQuelquePart = () => !droits || [...droits.values()].includes("ecriture");
+
 /* ---------- Comptes ---------- */
 
 export async function listComptes() {
   return ok(await supa.from("comptes").select("*").order("ordre").order("created_at"));
+}
+
+/** Comptes que l'utilisateur peut modifier. */
+export async function listComptesModifiables() {
+  return (await listComptes()).filter((c) => ecriture(c.id));
 }
 
 export async function getCompte(id) {
@@ -49,6 +73,13 @@ export async function saveCompte(c) {
   return ok(await supa.from("comptes").insert(row).select().single());
 }
 
+/** Nombre d'opérations d'un compte (sans les lire). */
+export async function nbOperations(compteId) {
+  const { count, error } = await supa.from("operations").select("id", { count: "exact", head: true }).eq("compte_id", compteId);
+  if (error) throw error;
+  return count || 0;
+}
+
 export async function deleteCompte(id) {
   ok(await supa.from("comptes").delete().eq("id", id));
 }
@@ -57,8 +88,16 @@ export async function membresCompte(id) {
   return ok(await supa.rpc("membres_compte", { c: id }));
 }
 
-export async function ajouterMembre(id, email) {
-  ok(await supa.rpc("ajouter_membre", { c: id, email_membre: email }));
+export async function ajouterMembre(id, email, role = "ecriture") {
+  ok(await supa.rpc("ajouter_membre", { c: id, email_membre: email, role_membre: role }));
+}
+
+export async function changerRoleMembre(id, membre, role) {
+  ok(await supa.rpc("changer_role_membre", { c: id, membre, role_membre: role }));
+}
+
+export async function retirerMembre(id, membre) {
+  ok(await supa.rpc("retirer_membre", { c: id, membre }));
 }
 
 /* ---------- Catégories ---------- */
@@ -210,7 +249,7 @@ let achatsRecales = false;
 
 /** La v0.5.0 datait ces achats du débit estimé : les remet au jour de l'achat (une fois par chargement). */
 export async function recalerAchats(comptes) {
-  const differes = new Map(comptes.filter((c) => c.debit_differe).map((c) => [c.id, c]));
+  const differes = new Map(comptes.filter((c) => c.debit_differe && ecriture(c.id)).map((c) => [c.id, c]));
   const ids = [...differes.keys()];
   if (achatsRecales || !ids.length) return;
   const ops = await tous(() => supa.from("operations").select("id, compte_id, date, date_achat, cle_import, statut").in("compte_id", ids).eq("statut", "prevu"));

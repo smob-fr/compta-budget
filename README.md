@@ -44,6 +44,9 @@ rapprochement bancaire et provision URSSAF.
 - double authentification (Paramètres) : code TOTP à 6 chiffres (Google Authenticator, etc.),
   demandé à chaque nouvelle connexion une fois activé ; `supabase/mfa.sql` la fait exiger par
   la base elle-même (à exécuter après l'avoir activée) ;
+- accès par compte en « Lecture seule » ou « Modification » (fiche du compte › Accès), retrait
+  d'un accès, suppression d'un compte avec confirmation forte ; en lecture seule, l'appli
+  n'affiche ni saisie, ni import, ni modification, et n'écrit rien automatiquement ;
 - mot de passe oublié (lien par e-mail, ramène à l'adresse d'où il a été demandé) et changement
   du mot de passe dans Paramètres ;
 - listes et soldes lus par pages de 1 000 lignes : pas de limite au nombre d'opérations.

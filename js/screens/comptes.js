@@ -2,7 +2,9 @@
 
 import { el, fmtCents, fmtDate, parseCents, centsToInput, errMsg, toast } from "../util.js";
 import { screen, btn, box, field, input, select, checkbox, erreur } from "../ui.js";
-import { listComptes, getCompte, saveCompte, deleteCompte, membresCompte, ajouterMembre, TYPES } from "../db.js";
+import { listComptes, getCompte, saveCompte, deleteCompte, membresCompte, ajouterMembre, changerRoleMembre, retirerMembre, nbOperations, ecriture, TYPES } from "../db.js";
+import { session } from "../supa.js";
+import { exporterJSON } from "../sauvegarde.js";
 import { navigate } from "../router.js";
 
 export async function comptesScreen() {
@@ -12,7 +14,7 @@ export async function comptesScreen() {
     actions: [btn("+ Ajouter", { variant: "ghost", onClick: () => navigate("/comptes/nouveau") })],
     children: [el("div.list", comptes.map((c) => el("button.row", { onclick: () => navigate(`/comptes/${c.id}`) }, [
       el("span.dot", { style: `--c:${TYPES[c.type].couleur}` }),
-      el("span.row__main", [el("b", c.nom), el("small", `${c.banque} · départ ${fmtCents(c.solde_depart_cents)} le ${fmtDate(c.date_depart)}`)]),
+      el("span.row__main", [el("b", [c.nom, !ecriture(c.id) ? el("span.badge.badge--lecture", "Lecture seule") : null]), el("small", `${c.banque} · départ ${fmtCents(c.solde_depart_cents)} le ${fmtDate(c.date_depart)}`)]),
       el("span.go", "›"),
     ])))],
   });
@@ -66,44 +68,84 @@ export async function compteFormScreen({ id }) {
     }), "Un virement dont le libellé contient l'un de ces textes est un virement interne vers ou depuis ce compte."),
   ], "stack");
 
-  const children = [form, msg, el("div.actions-bar", [
-    !nouveau ? btn("Supprimer", {
-      variant: "danger",
-      onClick: async () => {
-        if (!confirm(`Supprimer le compte « ${c.nom} » et toutes ses opérations ?`)) return;
-        try { await deleteCompte(c.id); toast("Compte supprimé"); navigate("/comptes"); }
-        catch (e) { msg.replaceChildren(erreur(errMsg(e))); }
-      },
-    }) : null,
-    enregistrer,
-  ])];
-  if (!nouveau) children.push(await membresBloc(c));
+  const modifiable = nouveau || ecriture(c.id);
+  if (!modifiable) form.querySelectorAll("input, select, textarea").forEach((x) => (x.disabled = true));
+  const children = modifiable
+    ? [form, msg, el("div.actions-bar", enregistrer)]
+    : [el("div.banner.banner--warn", "Tu as accès à ce compte en lecture seule : tu peux le consulter, pas le modifier."), form];
+  if (!nouveau) children.push(await membresBloc(c, modifiable));
+  if (!nouveau && modifiable) children.push(await zoneSuppression(c));
 
   return screen(nouveau ? "Nouveau compte" : c.nom, { back: true, children });
 }
 
-async function membresBloc(c) {
+const ROLES = [["ecriture", "Modification"], ["lecture", "Lecture seule"]];
+
+async function membresBloc(c, modifiable) {
+  const moi = (await session())?.user?.id;
   const liste = el("div.list");
   const msg = el("div");
+  const tenter = async (fn, ok) => {
+    msg.replaceChildren();
+    try { await fn(); await charger(); if (ok) toast(ok); } catch (e) { msg.replaceChildren(erreur(errMsg(e))); }
+  };
   const charger = async () => {
     const membres = await membresCompte(c.id);
-    liste.replaceChildren(...membres.map((m) => el("div.row", [el("span.row__main", m.email)])));
+    liste.replaceChildren(...membres.map((m) => {
+      const role = m.role || "ecriture";
+      const soi = m.user_id === moi;
+      const choix = modifiable && !soi
+        ? select(role, ROLES, (v) => tenter(() => changerRoleMembre(c.id, m.user_id, v), "Droit modifié"))
+        : el("small", (ROLES.find(([k]) => k === role) || ROLES[0])[1]);
+      return el("div.row", [
+        el("span.row__main", [el("b", m.email), soi ? el("small", "toi") : null]),
+        choix,
+        modifiable && !soi ? el("button.link", { onclick: () => {
+          if (confirm(`Retirer l'accès de ${m.email} au compte « ${c.nom} » ? Ses données restent, elle ne les verra plus.`)) tenter(() => retirerMembre(c.id, m.user_id), "Accès retiré");
+        } }, "Retirer") : null,
+      ]);
+    }));
   };
   await charger();
-  let email = "";
-  const champ = input("", (v) => (email = v), { type: "email", placeholder: "e-mail d'un utilisateur existant" });
+  const f = { email: "", role: "lecture" };
+  const champ = input("", (v) => (f.email = v), { type: "email", placeholder: "e-mail d'un utilisateur existant" });
   return box([
     el("h2", "Accès"),
-    el("p.sub", "Personnes qui voient et modifient ce compte."),
+    el("p.sub", "Personnes qui voient ce compte. « Lecture seule » : elles consultent sans rien pouvoir modifier."),
     liste,
-    el("div.inline", [champ, btn("Donner accès", {
+    modifiable ? el("div.inline", [champ, select(f.role, ROLES, (v) => (f.role = v)), btn("Donner accès", {
       variant: "ghost",
-      onClick: async () => {
-        msg.replaceChildren();
-        try { await ajouterMembre(c.id, email.trim()); champ.value = ""; await charger(); toast("Accès ajouté"); }
-        catch (e) { msg.replaceChildren(erreur(errMsg(e))); }
-      },
-    })]),
+      onClick: () => tenter(async () => { await ajouterMembre(c.id, f.email.trim(), f.role); champ.value = ""; f.email = ""; }, "Accès ajouté"),
+    })]) : null,
+    modifiable ? el("p.note", "La personne doit d'abord avoir un compte de connexion, créé dans Supabase (Authentication › Users › Add user).") : null,
     msg,
   ], "stack");
+}
+
+/** Supprimer le compte bancaire et tout ce qui s'y rattache, après confirmation forte. */
+async function zoneSuppression(c) {
+  const n = await nbOperations(c.id);
+  const f = { nom: "" };
+  const msg = el("div");
+  const supprimer = btn("Supprimer définitivement", {
+    variant: "danger",
+    onClick: async () => {
+      msg.replaceChildren();
+      if (f.nom.trim() !== c.nom.trim()) return msg.replaceChildren(erreur(`Retape exactement le nom du compte : « ${c.nom} ».`));
+      if (!confirm(`Dernière confirmation : supprimer « ${c.nom} » et ses ${n} opérations ? C'est irréversible.`)) return;
+      supprimer.disabled = true;
+      try { await deleteCompte(c.id); toast("Compte supprimé"); navigate("/comptes"); }
+      catch (e) { msg.replaceChildren(erreur(errMsg(e))); supprimer.disabled = false; }
+    },
+  });
+  return box([
+    el("h2", "Supprimer ce compte"),
+    el("p", `Efface le compte « ${c.nom} » pour tout le monde, avec ses ${n} opération(s), ses récurrences, ses imports, ses rapprochements et les accès. C'est irréversible.`),
+    el("div.actions-bar", btn("1. Exporter une sauvegarde d'abord", { variant: "ghost", onClick: async () => {
+      try { await exporterJSON(); toast("Sauvegarde téléchargée"); } catch (e) { msg.replaceChildren(erreur(errMsg(e))); }
+    } })),
+    field(`2. Retape le nom du compte pour confirmer`, input("", (v) => (f.nom = v), { placeholder: c.nom })),
+    msg,
+    el("div.actions-bar", supprimer),
+  ], "stack zone-danger");
 }

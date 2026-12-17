@@ -2,7 +2,7 @@
 
 import { el, fmtCents, fmtDate, today, finDeMois, errMsg, toast } from "../util.js";
 import { screen, btn, box, erreur, field, input } from "../ui.js";
-import { listComptes, soldes, enregistrerTaux, supprimerTaux, jourDe, listCategories } from "../db.js";
+import { listComptes, soldes, enregistrerTaux, supprimerTaux, jourDe, listCategories, ecriture, ecritQuelquePart } from "../db.js";
 import { navigate, currentQuery, render } from "../router.js";
 import { ouvrirSaisie } from "../saisie.js";
 import { genererPrevus } from "../recurrences.js";
@@ -75,7 +75,7 @@ export async function urssafScreen() {
         "Importe un relevé OFX ou CSV qui couvre cette période et coche-les, ou saisis-les ci-dessous : le solde ne changera pas. Rien encaissé ? Ignore ce message.",
       ]) : null,
       q.solde ? null : el("div.chips.q__plus", q.avantDepart.map((m) =>
-        el("button.chip", { onclick: () => saisirAvant(m) }, `+ Encaissement ${/^[ao]/.test(fmtDate(`${m}-01`, { month: "long" })) ? "d'" : "de "}${fmtDate(`${m}-01`, { month: "long" })}`))),
+        !ecriture(compte.id) ? null : el("button.chip", { onclick: () => saisirAvant(m) }, `+ Encaissement ${/^[ao]/.test(fmtDate(`${m}-01`, { month: "long" })) ? "d'" : "de "}${fmtDate(`${m}-01`, { month: "long" })}`))),
     ].flat());
   };
 
@@ -94,16 +94,16 @@ export async function urssafScreen() {
   const taux = box([
     el("div", u.taux.map((t) => el("div.row2.q__l", [
       el("span", [el("b", pct(t.taux)), ` à partir du ${fmtDate(t.date_effet)}`]),
-      u.taux.length > 1 ? el("button.link", { onclick: () => {
+      u.taux.length > 1 && ecritQuelquePart() ? el("button.link", { onclick: () => {
         if (confirm(`Supprimer le taux de ${pct(t.taux)} du ${fmtDate(t.date_effet)} ? Les provisions seront recalculées.`)) agir(() => supprimerTaux(t.date_effet), "Taux supprimé");
       } }, "Supprimer") : null,
     ]))),
-    el("div.form-grid", [
+    ...(!ecritQuelquePart() ? [] : [el("div.form-grid", [
       field("Nouveau taux (%)", input("", (v) => (f.taux = v), { inputmode: "decimal", placeholder: "25" })),
       field("À partir du", input("", (v) => (f.date = v), { type: "date" })),
     ]),
     msg,
-    el("div.actions-bar", btn("Ajouter ce taux", { variant: "ghost", onClick: ajouter })),
+    el("div.actions-bar", btn("Ajouter ce taux", { variant: "ghost", onClick: ajouter }))]),
     el("p.note", "Chaque encaissement garde le taux en vigueur à sa date. Une même date remplace le taux existant."),
   ], "stack");
 
@@ -117,7 +117,7 @@ export async function urssafScreen() {
         box([el("div.lbl", "Provisions non payées"), el("div.hero.num", fmtCents(u.misDeCote))]), el("span.sign", "="),
         box([el("div.lbl", "Après URSSAF"), el("div.hero.num", { class: p.apres < 0 ? "neg" : null }, fmtCents(p.apres))], "em"),
       ]),
-      bruts.length ? el("div.banner.banner--warn", [`${bruts.length} virement(s) sans nom dans leur libellé. `,
+      bruts.length && ecriture(compte.id) ? el("div.banner.banner--warn", [`${bruts.length} virement(s) sans nom dans leur libellé. `,
         el("button.link", { onclick: () => navigate("/emetteurs") }, "Renommer avec l'émetteur ›")]) : null,
       el("div.sechead", el("h2", "Trimestres")),
       el("div.qgrid", affiches.map(carte)),

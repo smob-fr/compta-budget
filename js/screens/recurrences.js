@@ -2,7 +2,7 @@
 
 import { el, fmtCents, fmtDate, parseCents, centsToInput, today, errMsg, toast } from "../util.js";
 import { screen, btn, box, field, input, select, checkbox, erreur } from "../ui.js";
-import { listComptes, listCategories, categoriesParId, listRecurrences, getRecurrence, libellesBanque, renommerPassees, TYPES, RETENU } from "../db.js";
+import { listComptesModifiables as listComptes, listCategories, categoriesParId, listRecurrences, getRecurrence, libellesBanque, renommerPassees, TYPES, RETENU } from "../db.js";
 import { navigate, currentQuery } from "../router.js";
 import { MODES } from "../saisie.js";
 import { FREQUENCES, PAS, enregistrerRecurrence, proposer, creerPropositions } from "../recurrences.js";

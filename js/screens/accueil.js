@@ -2,7 +2,7 @@
 
 import { el, fmtCents, moisLabel, today, fmtDate, errMsg, toast } from "../util.js";
 import { screen, btn, box, erreur } from "../ui.js";
-import { listComptes, soldes, recalerAchats, TYPES } from "../db.js";
+import { listComptes, soldes, recalerAchats, ecriture, ecritQuelquePart, TYPES } from "../db.js";
 import { navigate } from "../router.js";
 import { codeAttendu, deconnexion } from "../supa.js";
 import { sauvegardeAFaire, derniereSauvegarde } from "../sauvegarde.js";
@@ -49,14 +49,14 @@ export async function accueilScreen() {
     const urs = c.type === "pro" ? await etatUrssaf(c, s.fin) : null;
     const pro = urs && previsionPro(s.prevision, urs);
     for (const q of urs?.trimestres || []) {
-      if (!q.solde && q.reste && finTrimestre(q.t) < jour) aFaire.push(el("button.row", { onclick: () => navigate(`/urssaf?compte=${c.id}`) }, [
+      if (ecriture(c.id) && !q.solde && q.reste && finTrimestre(q.t) < jour) aFaire.push(el("button.row", { onclick: () => navigate(`/urssaf?compte=${c.id}`) }, [
         el("span.ico", "🧾"),
         el("span.row__main", [el("b", `Prélèvement URSSAF ${nomTrimestre(q.t)} attendu`),
           el("small", `${q.prevus.length ? `prévu le ${fmtDate(q.prevus[0].date)}` : `déclaration avant le ${fmtDate(limiteDeclaration(q.t))}`} · ${fmtCents(q.reste)} mis de côté`)]),
         el("span.go", "›")]));
     }
     return el("div.acc", { style: `--c:${t.couleur}`, onclick: () => navigate(`/mois?compte=${c.id}`) }, [
-      el("div.acc-name", [el("span", [el("span.dot"), c.nom]), el("span.go", "›")]),
+      el("div.acc-name", [el("span", [el("span.dot"), c.nom, !ecriture(c.id) ? el("span.badge.badge--lecture", "Lecture seule") : null]), el("span.go", "›")]),
       el("div.hero.num", { class: (pro ? pro.apres : s.prevision) < 0 ? "neg" : null }, fmtCents(pro ? pro.apres : s.prevision)),
       el("div.lbl", `Solde prévisionnel fin ${fmtDate(s.fin, { month: "long" })}${pro ? ", après URSSAF" : ""}`),
       pro ? el("div.split", [el("span.lbl", "Avant URSSAF"), el("b.num", fmtCents(pro.avant))]) : null,
@@ -68,7 +68,7 @@ export async function accueilScreen() {
     ]);
   }));
 
-  if (sauvegardeAFaire(jour)) aFaire.push(el("button.row", { onclick: () => navigate("/parametres") }, [
+  if (ecritQuelquePart() && sauvegardeAFaire(jour)) aFaire.push(el("button.row", { onclick: () => navigate("/parametres") }, [
     el("span.ico", "💾"),
     el("span.row__main", [el("b", "Faire une sauvegarde de tes données"),
       el("small", derniereSauvegarde() ? `dernière le ${fmtDate(derniereSauvegarde())}` : "aucune sauvegarde sur cet appareil")]),
@@ -76,7 +76,7 @@ export async function accueilScreen() {
 
   return screen(moisLabel(jour), {
     sub: `Situation au ${fmtDate(jour, { weekday: "long", day: "numeric", month: "long" })}`,
-    actions: [btn("📥 Importer un relevé", { onClick: () => navigate("/import") })],
+    actions: ecritQuelquePart() ? [btn("📥 Importer un relevé", { onClick: () => navigate("/import") })] : [],
     children: [
       el("div.accounts", panneaux),
       aFaire.length ? [el("div.sechead", el("h2", "À faire")), el("div.list", aFaire)] : null,

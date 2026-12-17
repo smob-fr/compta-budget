@@ -12,7 +12,7 @@
 
 import { today, finDeMois, decalerMois } from "./util.js";
 import { listRecurrences, opsDeRecurrences, opsSansRecurrence, opsPointees, majOperation, lierOperations,
-  creerPrevus, prevusAVenir, supprimerOperations, saveRecurrence, creerRecurrences, estIgnoree, enAttente, jourDe, RETENU } from "./db.js";
+  creerPrevus, prevusAVenir, supprimerOperations, saveRecurrence, creerRecurrences, estIgnoree, enAttente, jourDe, ecriture, RETENU } from "./db.js";
 
 export const FREQUENCES = { mensuelle: "Mensuelle", trimestrielle: "Trimestrielle", annuelle: "Annuelle" };
 export const PAS = { mensuelle: 1, trimestrielle: 3, annuelle: 12 }; // en mois
@@ -115,6 +115,7 @@ let file = Promise.resolve();
  * Les appels passent l'un après l'autre.
  */
 export function genererPrevus(comptes, mois) {
+  comptes = comptes.filter((c) => ecriture(c.id)); // lecture seule : rien à écrire
   const p = file.then(() => generer(comptes, mois));
   file = p.catch(() => {});
   return p;

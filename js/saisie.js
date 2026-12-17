@@ -2,7 +2,7 @@
 
 import { el, parseCents, centsToInput, today, errMsg, toast } from "./util.js";
 import { btn, field, input, select, checkbox, erreur } from "./ui.js";
-import { listComptes, listCategories, saveOperation, deleteOperation, saveVirement, majVirement, jourDe, enAttente, dateEngagee, RETENU } from "./db.js";
+import { listComptesModifiables as listComptes, ecriture, listCategories, saveOperation, deleteOperation, saveVirement, majVirement, jourDe, enAttente, dateEngagee, RETENU } from "./db.js";
 
 export const MODES = ["CB", "Virement", "Prélèvement", "Versement", "Chèque", "Retrait", RETENU, "Autre"];
 const STATUTS = [["prevu", "Prévu"], ["passe", "Passé"], ["pointe", "Pointé"]];
@@ -14,8 +14,9 @@ const STATUTS = [["prevu", "Prévu"], ["passe", "Passé"], ["pointe", "Pointé"]
  *   op : opération existante à modifier ; sinon nouvelle opération sur compteId.
  */
 export async function ouvrirSaisie({ op = null, compteId = null, valeurs = {}, onSaved = () => {} } = {}) {
+  if (op && !ecriture(op.compte_id)) return toast("Compte en lecture seule : tu ne peux pas modifier ses opérations");
   const [comptes, categories] = await Promise.all([listComptes(), listCategories()]);
-  if (!comptes.length) return toast("Crée d'abord tes comptes");
+  if (!comptes.length) return toast("Aucun compte que tu peux modifier");
   const interne = categories.find((c) => c.nom === "Mouvement interne");
 
   const edition = Boolean(op);
