@@ -25,7 +25,9 @@ export async function compteFormScreen({ id }) {
   const c = nouveau
     ? { nom: "", type: "commun", banque: "SG", numero_fin: "", debit_differe: false, solde_depart_cents: 0, date_depart: new Date().toISOString().slice(0, 10), motifs_virement: [] }
     : await getCompte(id);
-  const f = { ...c, solde: centsToInput(c.solde_depart_cents), motifs: (c.motifs_virement || []).join("\n") };
+  const enEuros = (x) => (x == null ? "" : centsToInput(x).replace(/,00$/, ""));
+  const f = { ...c, solde: centsToInput(c.solde_depart_cents), motifs: (c.motifs_virement || []).join("\n"),
+    rouge: enEuros(c.seuil_rouge_cents), vert: enEuros(c.seuil_vert_cents) };
   const msg = el("div");
 
   const enregistrer = btn("Enregistrer", {
@@ -34,6 +36,11 @@ export async function compteFormScreen({ id }) {
       const cents = parseCents(f.solde);
       if (cents == null) return msg.replaceChildren(erreur("Solde de départ illisible."));
       if (!f.nom.trim()) return msg.replaceChildren(erreur("Le nom est obligatoire."));
+      const seuil = (txt) => (String(txt ?? "").trim() === "" ? null : parseCents(txt));
+      const rouge = seuil(f.rouge), vert = seuil(f.vert);
+      if (f.rouge.trim() && rouge == null) return msg.replaceChildren(erreur("Seuil rouge illisible."));
+      if (f.vert.trim() && vert == null) return msg.replaceChildren(erreur("Seuil vert illisible."));
+      if (rouge != null && vert != null && rouge > vert) return msg.replaceChildren(erreur("Le seuil rouge doit être inférieur ou égal au seuil vert."));
       enregistrer.disabled = true;
       try {
         await saveCompte({
@@ -41,6 +48,7 @@ export async function compteFormScreen({ id }) {
           numero_fin: f.numero_fin?.trim() || null, debit_differe: f.debit_differe,
           solde_depart_cents: cents, date_depart: f.date_depart,
           motifs_virement: f.motifs.split("\n").map((s) => s.trim()).filter(Boolean),
+          seuil_rouge_cents: rouge, seuil_vert_cents: vert,
         });
         toast("Compte enregistré");
         navigate("/comptes");
@@ -61,6 +69,14 @@ export async function compteFormScreen({ id }) {
       field("Solde de départ (€)", input(f.solde, (v) => (f.solde = v), { inputmode: "decimal" }),
         "Solde affiché par la banque au soir de la date de départ."),
       field("Date de départ", input(f.date_depart, (v) => (f.date_depart = v), { type: "date" })),
+    ]),
+    el("div", [
+      el("h3.seuils__t", "Couleur du solde prévisionnel de fin de mois"),
+      el("div.form-grid", [
+        field("Rouge en dessous de (€)", input(f.rouge, (v) => (f.rouge = v), { inputmode: "decimal", placeholder: "ex. 1000" })),
+        field("Vert au-dessus de (€)", input(f.vert, (v) => (f.vert = v), { inputmode: "decimal", placeholder: "ex. 1500" })),
+      ]),
+      el("p.note", "Facultatif. Entre les deux, le solde est orange. Avec un seul seuil : rouge en dessous, ou vert au-dessus ; sinon il reste neutre."),
     ]),
     checkbox("Carte à débit différé (achats CB débités le mois suivant)", f.debit_differe, (v) => (f.debit_differe = v)),
     field("Reconnaître ce compte dans les virements", el("textarea.input", {

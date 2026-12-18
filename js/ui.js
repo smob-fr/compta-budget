@@ -1,6 +1,7 @@
 // Compta-Budget — briques d'interface réutilisables
 
-import { el } from "./util.js";
+import { el, fmtCents } from "./util.js";
+import { niveauSeuil } from "./db.js";
 
 export function screen(titre, { sub = null, actions = [], children = [], back = false } = {}) {
   return el("div.screen", [
@@ -47,6 +48,23 @@ export function checkbox(label, checked, onChange) {
 
 export function box(children, cls = "") {
   return el("div.box", { class: cls || null }, children);
+}
+
+/**
+ * Solde prévisionnel coloré selon les seuils du compte : classe du chiffre et pastille
+ * qui dit en toutes lettres où il se situe (la couleur n'est jamais la seule information).
+ */
+export function seuilSolde(compte, cents) {
+  const n = niveauSeuil(compte, cents);
+  if (!n) return { cls: cents < 0 ? "neg" : null, pastille: null };
+  const r = compte.seuil_rouge_cents, v = compte.seuil_vert_cents;
+  const texte = {
+    rouge: `Sous ${fmtCents(r)}`,
+    orange: `Entre ${fmtCents(r)} et ${fmtCents(v)}`,
+    vert: `${fmtCents(v)} ou plus`,
+  }[n];
+  const nom = { rouge: "Rouge", orange: "Orange", vert: "Vert" }[n];
+  return { cls: `seuil-${n}`, pastille: el("span.seuil", { class: `seuil--${n}`, title: `${nom} : ${texte} (seuils du compte)` }, [el("i", { "aria-hidden": "true" }), texte]) };
 }
 
 export function erreur(msg) {

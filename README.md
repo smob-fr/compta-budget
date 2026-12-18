@@ -57,6 +57,12 @@ rapprochement bancaire et provision URSSAF.
   URSSAF et recettes), part en %, détail au survol ou au clic, évolution sur 12 mois avec la
   moyenne des mois précédents ; pour le compte Pro, marge de l'activité de l'année par
   trimestre (CA encaissé − URSSAF payée ou provisionnée − frais pro = marge nette) ;
+- seuils de couleur par compte (fiche du compte : « Rouge en dessous de », « Vert au-dessus
+  de ») : le solde prévisionnel de fin de mois (après URSSAF pour le Pro) est rouge, orange ou
+  vert, avec une pastille qui le dit en toutes lettres ; neutre sans seuil ;
+- lignes saisies à la main et jamais confirmées par la banque (ni importées, ni pointées, hors
+  retenu et prévus de récurrence) : fond jaune et mention « saisie » dans la vue du mois, filtre
+  « Saisies à la main » avec leur total, pour retirer celles que le relevé n'a pas rapprochées ;
 - listes et soldes lus par pages de 1 000 lignes : pas de limite au nombre d'opérations.
 
 ## Mise en place de Supabase (une seule fois)

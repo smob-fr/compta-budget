@@ -1,7 +1,7 @@
 // Accueil : solde prévisionnel de fin de mois et dépenses à venir, par compte
 
 import { el, fmtCents, moisLabel, today, fmtDate, finDeMois, decalerMois, errMsg, toast } from "../util.js";
-import { screen, btn, box, erreur } from "../ui.js";
+import { screen, btn, box, erreur, seuilSolde } from "../ui.js";
 import { listComptes, soldes, recalerAchats, ecriture, ecritQuelquePart, opsPeriode, categoriesParId, dernierRapprochement, listRecurrences, TYPES } from "../db.js";
 import { navigate } from "../router.js";
 import { codeAttendu, deconnexion } from "../supa.js";
@@ -58,6 +58,7 @@ export async function accueilScreen() {
       aConfirmer.map((o) => `${o.libelle} ≈ ${fmtCents(-o.montant_cents)}`).join(" · "), `/mois?compte=${c.id}&f=venir`));
     const urs = c.type === "pro" ? await etatUrssaf(c, s.fin) : null;
     const pro = urs && previsionPro(s.prevision, urs);
+    const seuil = seuilSolde(c, pro ? pro.apres : s.prevision);
     for (const q of urs?.trimestres || []) {
       if (ecriture(c.id) && !q.solde && q.reste && finTrimestre(q.t) < jour) aFaire.push(el("button.row", { onclick: () => navigate(`/urssaf?compte=${c.id}`) }, [
         el("span.ico", "🧾"),
@@ -67,7 +68,8 @@ export async function accueilScreen() {
     }
     return el("div.acc", { style: `--c:${t.couleur}`, onclick: () => navigate(`/mois?compte=${c.id}`) }, [
       el("div.acc-name", [el("span", [el("span.dot"), c.nom, !ecriture(c.id) ? el("span.badge.badge--lecture", "Lecture seule") : null]), el("span.go", "›")]),
-      el("div.hero.num", { class: (pro ? pro.apres : s.prevision) < 0 ? "neg" : null }, fmtCents(pro ? pro.apres : s.prevision)),
+      el("div.hero.num", { class: seuil.cls }, fmtCents(pro ? pro.apres : s.prevision)),
+      seuil.pastille,
       el("div.lbl", `Solde prévisionnel fin ${fmtDate(s.fin, { month: "long" })}${pro ? ", après URSSAF" : ""}`),
       pro ? el("div.split", [el("span.lbl", "Avant URSSAF"), el("b.num", fmtCents(pro.avant))]) : null,
       urs?.misDeCote ? el("div.split", [el("span.lbl", ["🧾 Mis de côté URSSAF", el("br"), resumeUrssaf(urs, jour)]), el("b.num", fmtCents(urs.misDeCote))]) : null,

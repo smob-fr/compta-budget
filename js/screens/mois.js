@@ -1,15 +1,15 @@
 // Vue du mois : solde prévisionnel, dépenses à venir, opérations groupées par jour
 
 import { el, fmtCents, fmtDate, moisLabel, today, finDeMois, decalerMois, errMsg, toast } from "../util.js";
-import { btn, erreur } from "../ui.js";
-import { listComptes, listParJour, jourDe, report, chiffresMois, soldeAu, retenues, solderRetenue, categoriesParId, enAttente, carteEnAttente, recalerAchats, ecriture, TYPES, RETENU } from "../db.js";
+import { btn, erreur, seuilSolde } from "../ui.js";
+import { listComptes, listParJour, saisieMain, jourDe, report, chiffresMois, soldeAu, retenues, solderRetenue, categoriesParId, enAttente, carteEnAttente, recalerAchats, ecriture, TYPES, RETENU } from "../db.js";
 import { navigate, currentQuery, render } from "../router.js";
 import { ouvrirSaisie } from "../saisie.js";
 import { genererPrevus } from "../recurrences.js";
 import { etatUrssaf, previsionPro, resumeUrssaf, partUrssaf, pct } from "../urssaf.js";
 import { emetteur, recette, generique } from "../ofx.js";
 
-const FILTRES = [["tout", "Tout"], ["venir", "À venir"], ["courantes", "Courantes"], ["recurrents", "Récurrents"], ["retenus", "Retenus"]];
+const FILTRES = [["tout", "Tout"], ["venir", "À venir"], ["courantes", "Courantes"], ["recurrents", "Récurrents"], ["retenus", "Retenus"], ["saisies", "Saisies à la main"]];
 const STATUT = { prevu: ["p-prevu", "Prévu"], passe: ["p-passe", "Passé"], pointe: ["p-pointe", "Pointé ✓"] };
 
 /** « Vélo 60 € · Vacances 120 € » */
@@ -78,9 +78,10 @@ export async function moisScreen() {
   /* --- Résumé : seulement l'essentiel --- */
   const libFin = `Solde prévisionnel fin ${fmtDate(fin, { month: "long" })}`;
   const pro = urs && previsionPro(ch.prevision, urs);
+  const seuil = seuilSolde(compte, pro ? pro.apres : ch.prevision);
   const resume = el("div.summary", { style: `--c:${t.couleur}` }, [
     el("div", [el("div.lbl", pro ? `${libFin}, après URSSAF` : libFin),
-      el("div.hero.num", { class: (pro ? pro.apres : ch.prevision) < 0 ? "neg" : null }, fmtCents(pro ? pro.apres : ch.prevision))]),
+      el("div.hero.num", { class: seuil.cls }, fmtCents(pro ? pro.apres : ch.prevision)), seuil.pastille]),
     pro ? el("div.second", [el("div.lbl", "Avant URSSAF"), el("div.hero.num", fmtCents(pro.avant))]) : null,
     urs?.provisionMois ? el("div.second", [el("div.lbl", "🧾 Provision URSSAF du mois"), el("div.hero.num", fmtCents(urs.provisionMois))]) : null,
     el("div.second", [el("div.lbl", `Dépenses à venir (${ch.nbPrevus - (urs?.duMois.nb || 0)})`), el("div.hero.num", fmtCents(ch.aVenir - (urs?.duMois.total || 0)))]),
@@ -103,8 +104,14 @@ export async function moisScreen() {
     courantes: (o) => !o.recurrence_id,
     recurrents: (o) => Boolean(o.recurrence_id),
     retenus: (o) => o.mode === RETENU,
+    saisies: saisieMain,
   }[filtre];
   const visibles = ops.filter(garde).reverse();
+  const totalSaisies = filtre === "saisies" && visibles.length ? el("div.banner.banner--saisie", [
+    `${visibles.length} ligne${visibles.length > 1 ? "s" : ""} saisie${visibles.length > 1 ? "s" : ""} à la main, pas confirmée${visibles.length > 1 ? "s" : ""} par la banque : `,
+    el("b.num", fmtCents(visibles.reduce((s, o) => s + o.montant_cents, 0))),
+    el("span.lbl", " · à retirer si le relevé ne les rapproche pas."),
+  ]) : null;
   const parJour = new Map();
   for (const o of visibles) (parJour.get(jourDe(o)) || parJour.set(jourDe(o), []).get(jourDe(o))).push(o);
 
@@ -116,7 +123,8 @@ export async function moisScreen() {
     const part = urs && o.categorie_id && o.categorie_id === urs.client ? partUrssaf(o, urs.taux) : null;
     const [cls, lib] = o.mode === RETENU && o.statut === "prevu" ? ["p-int", "🔒 Retenu"]
       : enAttente(o) ? ["p-passe", "💳 À débiter"] : STATUT[o.statut];
-    return el("button.op", { class: o.statut === "prevu" ? "op--prevu" : null, onclick: () => ouvrirSaisie({ op: o, onSaved: recharger }) }, [
+    const main = saisieMain(o);
+    return el("button.op", { class: [o.statut === "prevu" ? "op--prevu" : "", main ? "op--saisie" : ""].join(" ").trim() || null, onclick: () => ouvrirSaisie({ op: o, onSaved: recharger }) }, [
       el("span.ico", c?.icone || (o.virement_id ? "🔁" : "•")),
       el("span.op__l", [
         el("span.op__t", v ? v.nom : o.libelle),
@@ -124,6 +132,7 @@ export async function moisScreen() {
         el("span.op__meta", [
           `${c?.nom || "Sans catégorie"} · ${o.mode}${debite(o)}`,
           el("span.pill", { class: cls }, lib),
+          main ? el("span.pill.p-saisie", { title: "Saisie à la main, pas encore confirmée par un relevé de la banque" }, "✍ saisie") : null,
           o.recurrence_id ? el("span", { title: "Récurrent" }, "↻") : null,
           o.pro ? el("span.pill.p-pro", "Pro") : null,
           o.virement_id ? el("span.pill.p-int", "↔ interne") : null,
@@ -153,6 +162,7 @@ export async function moisScreen() {
     toolbar,
     resume,
     el("div.chips", FILTRES.map(([k, l]) => el("button.chip", { class: filtre === k ? "on" : null, onclick: () => aller({ f: k }) }, l))),
+    totalSaisies,
     jours.length ? jours : vide,
   ]);
 }

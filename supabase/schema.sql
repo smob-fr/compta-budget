@@ -32,6 +32,18 @@ create table if not exists comptes (
   created_at timestamptz not null default now()
 );
 
+-- Seuils de couleur du solde prévisionnel de fin de mois (facultatifs) :
+-- rouge en dessous de seuil_rouge, vert à partir de seuil_vert, orange entre les deux.
+alter table comptes add column if not exists seuil_rouge_cents bigint;
+alter table comptes add column if not exists seuil_vert_cents bigint;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conrelid = 'comptes'::regclass and contype = 'c'
+                 and pg_get_constraintdef(oid) like '%seuil_rouge_cents%seuil_vert_cents%') then
+    alter table comptes add constraint comptes_seuils_ordre
+      check (seuil_rouge_cents is null or seuil_vert_cents is null or seuil_rouge_cents <= seuil_vert_cents);
+  end if;
+end $$;
+
 create table if not exists compte_membres (
   compte_id uuid not null references comptes (id) on delete cascade,
   user_id uuid not null references auth.users (id) on delete cascade,

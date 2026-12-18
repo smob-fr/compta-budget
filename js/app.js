@@ -22,7 +22,7 @@ import { chargerDroits, ecritQuelquePart } from "./db.js";
 import { placeholderScreen } from "./screens/placeholder.js";
 import { analyseScreen } from "./screens/analyse.js";
 
-window.COMPTA_BUILD = "v0.9.0 · 2026-12-17";
+window.COMPTA_BUILD = "v0.10.0 · 2026-12-18";
 
 const app = document.getElementById("app");
 

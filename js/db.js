@@ -65,7 +65,7 @@ export async function getCompte(id) {
   return ok(await supa.from("comptes").select("*").eq("id", id).single());
 }
 
-const CHAMPS_COMPTE = ["nom", "type", "banque", "numero_fin", "debit_differe", "solde_depart_cents", "date_depart", "motifs_virement", "ordre"];
+const CHAMPS_COMPTE = ["nom", "type", "banque", "numero_fin", "debit_differe", "solde_depart_cents", "date_depart", "motifs_virement", "ordre", "seuil_rouge_cents", "seuil_vert_cents"];
 
 export async function saveCompte(c) {
   const row = Object.fromEntries(CHAMPS_COMPTE.filter((k) => k in c).map((k) => [k, c[k]]));
@@ -237,6 +237,26 @@ export async function dernierRapprochement(compteId) {
 
 /* Carte à débit différé : un achat importé du CSV est un « prévu » avec une clé d'import, daté
    du jour de l'achat. Il est engagé (déduit du prévisionnel) mais pas encore sorti du compte. */
+
+/**
+ * Couleur du solde prévisionnel selon les seuils du compte : « rouge » sous le seuil rouge,
+ * « vert » à partir du seuil vert, « orange » entre les deux ; null si aucun seuil ne s'applique.
+ */
+export function niveauSeuil(compte, cents) {
+  const r = compte?.seuil_rouge_cents, v = compte?.seuil_vert_cents;
+  const aR = r != null, aV = v != null;
+  if (!aR && !aV) return null;
+  if (aR && cents < r) return "rouge";
+  if (aV && cents >= v) return "vert";
+  return aR && aV ? "orange" : null;
+}
+
+/**
+ * Ligne saisie à la main et jamais confirmée par la banque : sans clé d'import, pas pointée,
+ * hors « Retenu » et hors prévus générés par une récurrence. À retirer si le relevé ne la rapproche pas.
+ */
+export const saisieMain = (o) => !o.cle_import && o.statut !== "pointe" && o.mode !== RETENU
+  && !(o.recurrence_id && o.statut === "prevu");
 
 /** Achat de carte importé du CSV, pas encore vu sur le relevé du compte. */
 export const enAttente = (o) => Boolean(o.cle_import) && o.statut === "prevu";

@@ -4,7 +4,7 @@
 // version ; le cache ne sert que de repli hors ligne (consultation du code de l'appli ;
 // les données, elles, viennent de Supabase).
 // Incrémente VERSION à chaque mise en ligne.
-const VERSION = "v0.9.0";
+const VERSION = "v0.10.0";
 const CACHE = `compta-budget-${VERSION}`;
 
 const ASSETS = [
